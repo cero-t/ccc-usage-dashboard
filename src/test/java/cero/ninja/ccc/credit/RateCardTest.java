@@ -38,6 +38,20 @@ class RateCardTest {
     }
 
     @Test
+    void computesGpt63AstraCredits() {
+        RateCard.Credits credits = rateCard.compute(
+                "gpt-6.3-astra",
+                1_000_000L,
+                800_000L,
+                1_000_000L);
+
+        assertEquals(40, credits.input());
+        assertEquals(8, credits.cached());
+        assertEquals(1000, credits.output());
+        assertEquals(1048, credits.total());
+    }
+
+    @Test
     void mapsGpt62SolWithoutAffectingGpt6Models() {
         assertArrayEquals(new double[]{50, 2.5, 250}, rateCard.rateFor(" GPT-6.2-Sol "));
         assertArrayEquals(new double[]{250, 25, 1250}, rateCard.rateFor("gpt-6-astra"));
@@ -80,8 +94,8 @@ class RateCardTest {
 
     @Test
     void mapsGpt56AliasAndVariants() {
-        assertArrayEquals(new double[]{100, 10, 500}, rateCard.rateFor("gpt-5.6"));
-        assertArrayEquals(new double[]{100, 10, 500}, rateCard.rateFor("gpt-5.6-sol"));
+        assertArrayEquals(new double[]{125, 12.5, 750}, rateCard.rateFor("gpt-5.6"));
+        assertArrayEquals(new double[]{125, 12.5, 750}, rateCard.rateFor("gpt-5.6-sol"));
         assertArrayEquals(new double[]{50, 5, 300}, rateCard.rateFor("gpt-5.6-terra"));
         assertArrayEquals(new double[]{5, 0.5, 30}, rateCard.rateFor("gpt-5.6-luna"));
     }

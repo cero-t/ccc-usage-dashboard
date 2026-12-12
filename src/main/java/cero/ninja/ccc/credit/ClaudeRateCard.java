@@ -142,9 +142,10 @@ public class ClaudeRateCard {
         return speed != null && speed.strip().equalsIgnoreCase("fast");
     }
 
-    // Fast mode runs on Fable 5.2, Mythos 5.2, Opus 5.5, Opus 5 and Opus 4.8
-    // only. Opus 4.6 requests asking for fast mode run and bill at standard
-    // speed.
+    // Fast mode runs on Fable 5.2, Mythos 5.2, Opus 5.5 and Opus 5 only. Opus
+    // 4.8 supported it until 2026-11-30 and stays here for requests made before
+    // then; the API rejects later ones. Opus 4.6 requests asking for fast mode
+    // run and bill at standard speed.
     private static boolean supportsFastMode(String model) {
         if (model == null) {
             return false;

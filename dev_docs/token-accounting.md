@@ -71,7 +71,7 @@ cost_usd                = sum(component costs)
 
 The live table is `credit/ClaudeRateCard.java`.
 
-As of 2026-11-10:
+As of 2026-12-12:
 
 | model | input | 5m cache write | cache read | output |
 |---|---:|---:|---:|---:|
@@ -142,11 +142,13 @@ so cache writes and cache reads double as well:
 |---|---:|---:|---:|---:|
 | claude-fable-5.2 / claude-mythos-5.2 (fast) | $16 | $20 | $0.40 | $80 |
 | claude-opus-5.5 (fast) | $8 | $10 | $0.40 | $40 |
-| claude-opus-5 / claude-opus-4.8 (fast) | $10 | $12.50 | $1 | $50 |
+| claude-opus-5 (fast) | $10 | $12.50 | $1 | $50 |
+| claude-opus-4.8 (fast, until 2026-11-30) | $10 | $12.50 | $1 | $50 |
 
-Only Claude Fable 5.2, Claude Mythos 5.2, Claude Opus 5.5, Claude Opus 5, and
-Claude Opus 4.8 support fast mode. Fast mode on Claude Opus 4.8 is deprecated
-and will be removed on 2026-11-30, after which the API rejects such requests.
+Only Claude Fable 5.2, Claude Mythos 5.2, Claude Opus 5.5, and Claude Opus 5
+support fast mode. Fast mode on Claude Opus 4.8 was removed on 2026-11-30 and
+the API now rejects such requests; `ClaudeRateCard` still applies the multiplier
+to Opus 4.8 so requests made before that date keep their rate.
 Other models keep standard rates even when `speed = "fast"`: Claude Opus 4.6
 runs such requests at standard speed and bills them at standard rates, and
 Claude Opus 4.7 rejects them. The raw `speed` value is also stored in
@@ -197,10 +199,11 @@ use the same source-specific token expression. Cost mode uses the stored
 
 The live table is `credit/RateCard.java`.
 
-As of 2026-11-18, in credits per 1M tokens at the Standard rate:
+As of 2026-12-12, in credits per 1M tokens at the Standard rate:
 
 | model | input | cached input | output |
 |---|---:|---:|---:|
+| gpt-6.3-astra | 200 | 10 | 1000 |
 | gpt-6.2-astra | 200 | 10 | 1000 |
 | gpt-6-astra | 250 | 25 | 1250 |
 | gpt-6.2-sol | 50 | 2.5 | 250 |
@@ -208,7 +211,7 @@ As of 2026-11-18, in credits per 1M tokens at the Standard rate:
 | gpt-6.1-terra | 25 | 1.25 | 125 |
 | gpt-6-sol | 50 | 5 | 250 |
 | gpt-6-luna | 2.5 | 0.25 | 12.5 |
-| gpt-5.6 / gpt-5.6-sol | 100 | 10 | 500 |
+| gpt-5.6 / gpt-5.6-sol | 125 | 12.5 | 750 |
 | gpt-5.6-terra | 50 | 5 | 300 |
 | gpt-5.6-luna | 5 | 0.5 | 30 |
 | gpt-5.5 (historical) | 125 | 12.5 | 750 |
@@ -227,9 +230,12 @@ GPT-5.4 and GPT-5.4 mini retired from Codex with ChatGPT sign-in on 2026-08-31,
 and GPT-5.5 on 2026-10-14. Their last published rates stay in `RateCard` so
 historical rows keep their estimates.
 
-GPT-5.6 Sol's promotional pricing is available at least through 2026-11-21.
-Recheck the official rate card before changing those rates when the promotion
-ends.
+GPT-5.6 Sol's promotional pricing (100 / 10 / 500) ran at least through
+2026-11-21 and has ended, so the rate is back to 125 / 12.5 / 750. OpenAI does
+not publish the exact end date; rows annotated before `RateCard` was updated
+keep the promotional estimate. Codex removed GPT-5.6 Sol and GPT-5.6 Terra from
+the model picker for most users on 2026-12-02 and switches affected threads to
+another model from 2026-12-23.
 
 Codex OTLP completion events expose aggregate input, cached-input, and output
 token counts, but not the image/text token details needed to apply both
@@ -272,10 +278,13 @@ multipliers on the Standard rate, by model and billing type:
 
 | speed mode | models | included subscription usage | purchased credits / Enterprise pay-as-you-go |
 |---|---|---:|---:|
-| Fast | GPT-6.2 Astra, GPT-6.2 Sol | 2× | 2× |
+| Fast | GPT-6.3 Astra, GPT-6.2 Astra, GPT-6.2 Sol | 2× | 2× |
 | Fast | GPT-6.1 Sol, GPT-6.1 Terra, GPT-6 Astra, GPT-6 Sol, GPT-6 Luna | 2.5× | 2× |
 | Ultrafast | GPT-6.2 Astra, GPT-6.2 Sol | 6× | 3× through 2027-02-28, then 6× |
 | Ultrafast | GPT-6 Astra, GPT-6.1 Sol | 8× | 6× |
+
+GPT-6.3 Astra has no Ultrafast row. On ChatGPT Business, Fast uses the Standard
+rate through 2026-12-31.
 
 GPT-6 estimates here still use only the Standard rate. A future implementation
 would apply the multiplier for the turn's speed mode and billing type once a
