@@ -71,18 +71,18 @@ cost_usd                = sum(component costs)
 
 The live table is `credit/ClaudeRateCard.java`.
 
-As of 2026-12-12:
+As of 2026-12-21:
 
 | model | input | 5m cache write | cache read | output |
 |---|---:|---:|---:|---:|
 | claude-fable-5.2 / claude-mythos-5.2 | $8 | $10 | $0.20 | $40 |
 | claude-fable-5.1 / claude-mythos-5.1 | $10 | $12.50 | $0.25 | $50 |
 | claude-fable-5 / claude-mythos-5 | $10 | $12.50 | $1 | $50 |
-| claude-opus-5.5 | $4 | $5 | $0.20 | $20 |
+| claude-opus-5.6 / claude-opus-5.5 | $4 | $5 | $0.20 | $20 |
 | claude-opus-5 | $5 | $6.25 | $0.50 | $25 |
 | claude-opus-4.5 through 4.8 | $5 | $6.25 | $0.50 | $25 |
 | claude-opus-4 / 4.1 (legacy) | $15 | $18.75 | $1.50 | $75 |
-| claude-sonnet-5.5 | $2 | $2.50 | $0.10 | $10 |
+| claude-sonnet-5.6 / claude-sonnet-5.5 | $2 | $2.50 | $0.10 | $10 |
 | claude-sonnet-5 | $2 | $2.50 | $0.20 | $10 |
 | claude-sonnet-4 through 4.6 | $3 | $3.75 | $0.30 | $15 |
 | claude-haiku-5.5 (prompt up to 100,000 tokens) | $0.10 | $0.125 | $0.01 | $0.50 |
@@ -91,8 +91,9 @@ As of 2026-12-12:
 | claude-haiku-3.5 (legacy) | $0.80 | $1 | $0.08 | $4 |
 
 Claude Fable 5.2, Claude Mythos 5.2, Claude Fable 5.1, and Claude Mythos 5.1
-price cache reads at 0.025x the base input rate, and Claude Opus 5.5 and Claude
-Sonnet 5.5 at 0.05x; every other model uses the standard 0.1x multiplier.
+price cache reads at 0.025x the base input rate, and Claude Opus 5.6, Claude
+Opus 5.5, Claude Sonnet 5.6, and Claude Sonnet 5.5 at 0.05x; every other model
+uses the standard 0.1x multiplier.
 
 Claude Haiku 3.5 no longer appears on the official pricing page. Its last
 published rates stay in `ClaudeRateCard` so historical rows keep their
@@ -125,10 +126,11 @@ generic `fable-5` / `mythos-5` match, so IDs such as `claude-fable-5-2`,
 `claude-fable-5` keeps the Fable 5 rates. A future minor version with different
 pricing still requires a rate-card update: until then it falls through to the
 generic match and is estimated at the Fable 5 rates.
-The same ordering applies to Claude Opus 5.5 and Claude Sonnet 5.5: the
-`opus-5-5` / `opus-5.5` and `sonnet-5-5` / `sonnet-5.5` checks run before the
-generic `opus-5` and `sonnet-5` matches, so the 5.5 models get their own rates
-while `claude-opus-5` and `claude-sonnet-5` keep theirs.
+The same ordering applies to Claude Opus 5.6 / 5.5 and Claude Sonnet 5.6 / 5.5:
+the `opus-5-6` / `opus-5-5` and `sonnet-5-6` / `sonnet-5-5` checks (and their
+dotted spellings) run before the generic `opus-5` and `sonnet-5` matches, so the
+5.6 and 5.5 models get their own rates while `claude-opus-5` and
+`claude-sonnet-5` keep theirs.
 
 ### Claude Fast Mode
 
@@ -141,14 +143,20 @@ so cache writes and cache reads double as well:
 | model | input | 5m cache write | cache read | output |
 |---|---:|---:|---:|---:|
 | claude-fable-5.2 / claude-mythos-5.2 (fast) | $16 | $20 | $0.40 | $80 |
-| claude-opus-5.5 (fast) | $8 | $10 | $0.40 | $40 |
+| claude-opus-5.6 / claude-opus-5.5 (fast) | $8 | $10 | $0.40 | $40 |
 | claude-opus-5 (fast) | $10 | $12.50 | $1 | $50 |
 | claude-opus-4.8 (fast, until 2026-11-30) | $10 | $12.50 | $1 | $50 |
 
-Only Claude Fable 5.2, Claude Mythos 5.2, Claude Opus 5.5, and Claude Opus 5
-support fast mode. Fast mode on Claude Opus 4.8 was removed on 2026-11-30 and
-the API now rejects such requests; `ClaudeRateCard` still applies the multiplier
-to Opus 4.8 so requests made before that date keep their rate.
+Only Claude Fable 5.2, Claude Mythos 5.2, Claude Opus 5.6, Claude Opus 5.5, and
+Claude Opus 5 support fast mode. Claude Opus 5.6 has it on Claude Models on
+Google Cloud only: on the Anthropic API, including subscription plans, Claude
+Code runs Opus 5.6 at standard speed even while `/fast` shows ON, so a
+`speed = "fast"` row for Opus 5.6 is expected only from Google Cloud.
+`ClaudeRateCard` applies the 2x rate to any Opus 5.6 row that reports it.
+
+Fast mode on Claude Opus 4.8 was removed on 2026-11-30 and the API now rejects
+such requests; `ClaudeRateCard` still applies the multiplier to Opus 4.8 so
+requests made before that date keep their rate.
 Other models keep standard rates even when `speed = "fast"`: Claude Opus 4.6
 runs such requests at standard speed and bills them at standard rates, and
 Claude Opus 4.7 rejects them. The raw `speed` value is also stored in
@@ -199,7 +207,7 @@ use the same source-specific token expression. Cost mode uses the stored
 
 The live table is `credit/RateCard.java`.
 
-As of 2026-12-12, in credits per 1M tokens at the Standard rate:
+As of 2026-12-21, in credits per 1M tokens at the Standard rate:
 
 | model | input | cached input | output |
 |---|---:|---:|---:|

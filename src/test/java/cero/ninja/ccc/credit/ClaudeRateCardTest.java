@@ -150,6 +150,38 @@ class ClaudeRateCardTest {
     }
 
     @Test
+    void computesOpus56Costs() {
+        ClaudeRateCard.Costs costs = rateCard.compute(
+                "claude-opus-5-6",
+                1_000_000L,
+                1_000_000L,
+                1_000_000L,
+                1_000_000L);
+
+        assertEquals(4.0, costs.input());
+        assertEquals(5.0, costs.cacheCreation());
+        assertEquals(0.2, costs.cacheRead());
+        assertEquals(20.0, costs.output());
+        assertEquals(29.2, costs.total());
+    }
+
+    @Test
+    void mapsOpus56VariantsWithoutAffectingOpus5() {
+        ClaudeRateCard.Rates expected = rateCard.rateFor("claude-opus-5-6");
+
+        assertEquals(expected, rateCard.rateFor("claude-opus-5.6"));
+        assertEquals(expected, rateCard.rateFor("claude-opus-5-5"));
+        assertEquals(5.0, rateCard.rateFor("claude-opus-5").inputPerMt());
+        assertEquals(0.5, rateCard.rateFor("claude-opus-5").cacheReadPerMt());
+    }
+
+    @Test
+    void appliesFastModeToOpus56() {
+        assertEquals(8.0, rateCard.rateFor("claude-opus-5-6", "fast").inputPerMt());
+        assertEquals(40.0, rateCard.rateFor("claude-opus-5-6", "fast").outputPerMt());
+    }
+
+    @Test
     void computesOpus55FastModeCostsAtDoubleRates() {
         ClaudeRateCard.Costs costs = rateCard.compute(
                 "claude-opus-5-5",
@@ -203,6 +235,7 @@ class ClaudeRateCardTest {
         assertEquals(rateCard.rateFor("claude-opus-4-6"), rateCard.rateFor("claude-opus-4-6", "fast"));
         assertEquals(rateCard.rateFor("claude-opus-4-7"), rateCard.rateFor("claude-opus-4-7", "fast"));
         assertEquals(rateCard.rateFor("claude-sonnet-5"), rateCard.rateFor("claude-sonnet-5", "fast"));
+        assertEquals(rateCard.rateFor("claude-sonnet-5-6"), rateCard.rateFor("claude-sonnet-5-6", "fast"));
         assertEquals(rateCard.rateFor("claude-fable-5-1"), rateCard.rateFor("claude-fable-5-1", "fast"));
         assertEquals(rateCard.rateFor("claude-fable-5"), rateCard.rateFor("claude-fable-5", "fast"));
         assertEquals(rateCard.rateFor("claude-haiku-5-5"), rateCard.rateFor("claude-haiku-5-5", "fast"));
@@ -246,6 +279,31 @@ class ClaudeRateCardTest {
 
         assertEquals(0.1, expected.cacheReadPerMt());
         assertEquals(expected, rateCard.rateFor("claude-sonnet-5.5"));
+        assertEquals(0.2, rateCard.rateFor("claude-sonnet-5").cacheReadPerMt());
+    }
+
+    @Test
+    void computesSonnet56Costs() {
+        ClaudeRateCard.Costs costs = rateCard.compute(
+                "claude-sonnet-5-6",
+                1_000_000L,
+                1_000_000L,
+                1_000_000L,
+                1_000_000L);
+
+        assertEquals(2.0, costs.input());
+        assertEquals(2.5, costs.cacheCreation());
+        assertEquals(0.1, costs.cacheRead());
+        assertEquals(10.0, costs.output());
+        assertEquals(14.6, costs.total());
+    }
+
+    @Test
+    void mapsSonnet56VariantsWithoutAffectingSonnet5() {
+        ClaudeRateCard.Rates expected = rateCard.rateFor("claude-sonnet-5-6");
+
+        assertEquals(expected, rateCard.rateFor("claude-sonnet-5.6"));
+        assertEquals(expected, rateCard.rateFor("claude-sonnet-5-5"));
         assertEquals(0.2, rateCard.rateFor("claude-sonnet-5").cacheReadPerMt());
     }
 

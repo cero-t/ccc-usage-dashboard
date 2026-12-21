@@ -23,14 +23,14 @@ import jakarta.enterprise.context.ApplicationScoped;
 public class ClaudeRateCard {
 
     // Fable 5.2 / 5.1 and Mythos 5.2 / 5.1 cache reads are 0.025x base input,
-    // Opus 5.5 and Sonnet 5.5 0.05x (all others 0.1x).
+    // Opus 5.6 / 5.5 and Sonnet 5.6 / 5.5 0.05x (all others 0.1x).
     private static final Rates FABLE_5_2 = new Rates(8.0, 10.0, 0.20, 40.0);
     private static final Rates FABLE_5_1 = new Rates(10.0, 12.50, 0.25, 50.0);
     private static final Rates FABLE_5 = new Rates(10.0, 12.50, 1.0, 50.0);
-    private static final Rates OPUS_5_5 = new Rates(4.0, 5.0, 0.20, 20.0);
+    private static final Rates OPUS_5_6_AND_5_5 = new Rates(4.0, 5.0, 0.20, 20.0);
     private static final Rates OPUS_5_AND_4_LATEST = new Rates(5.0, 6.25, 0.50, 25.0);
     private static final Rates OPUS_4_LEGACY = new Rates(15.0, 18.75, 1.50, 75.0);
-    private static final Rates SONNET_5_5 = new Rates(2.0, 2.50, 0.10, 10.0);
+    private static final Rates SONNET_5_6_AND_5_5 = new Rates(2.0, 2.50, 0.10, 10.0);
     // Launched as introductory pricing; made the standard price (the planned
     // 2026-09-01 increase to $3 / $15 was cancelled).
     private static final Rates SONNET_5 = new Rates(2.0, 2.50, 0.20, 10.0);
@@ -87,8 +87,9 @@ public class ClaudeRateCard {
         if (m.contains("fable-5") || m.contains("mythos-5")) {
             return FABLE_5;
         }
-        if (m.contains("opus-5-5") || m.contains("opus-5.5")) {
-            return OPUS_5_5;
+        if (m.contains("opus-5-6") || m.contains("opus-5.6")
+                || m.contains("opus-5-5") || m.contains("opus-5.5")) {
+            return OPUS_5_6_AND_5_5;
         }
         if (m.contains("opus-5")
                 || m.contains("opus-4-8") || m.contains("opus-4.8")
@@ -100,8 +101,9 @@ public class ClaudeRateCard {
         if (m.contains("opus-4-1") || m.contains("opus-4.1") || m.contains("opus-4")) {
             return OPUS_4_LEGACY;
         }
-        if (m.contains("sonnet-5-5") || m.contains("sonnet-5.5")) {
-            return SONNET_5_5;
+        if (m.contains("sonnet-5-6") || m.contains("sonnet-5.6")
+                || m.contains("sonnet-5-5") || m.contains("sonnet-5.5")) {
+            return SONNET_5_6_AND_5_5;
         }
         if (m.contains("sonnet-5")) {
             return SONNET_5;
@@ -142,10 +144,12 @@ public class ClaudeRateCard {
         return speed != null && speed.strip().equalsIgnoreCase("fast");
     }
 
-    // Fast mode runs on Fable 5.2, Mythos 5.2, Opus 5.5 and Opus 5 only. Opus
-    // 4.8 supported it until 2026-11-30 and stays here for requests made before
-    // then; the API rejects later ones. Opus 4.6 requests asking for fast mode
-    // run and bill at standard speed.
+    // Fast mode runs on Fable 5.2, Mythos 5.2, Opus 5.6, Opus 5.5 and Opus 5
+    // only. Opus 5.6 has it on Google Cloud but not on the Anthropic API, where
+    // Claude Code runs it at standard speed. Opus 4.8 supported it until
+    // 2026-11-30 and stays here for requests made before then; the API rejects
+    // later ones. Opus 4.6 requests asking for fast mode run and bill at
+    // standard speed.
     private static boolean supportsFastMode(String model) {
         if (model == null) {
             return false;
