@@ -2,6 +2,8 @@ package cero.ninja.ccc.credit;
 
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class ClaudeRateCardTest {
@@ -357,6 +359,127 @@ class ClaudeRateCardTest {
         assertEquals(0.10, rateCard.rateFor("claude-haiku-5-5", null, 100_000).inputPerMt());
         assertEquals(0.50, rateCard.rateFor("claude-haiku-5.5", null, 100_001).inputPerMt());
         assertEquals(0.10, rateCard.rateFor("claude-haiku-5-5").inputPerMt());
+    }
+
+    @Test
+    void pricesOneHourCacheWritesAtTheOneHourRate() {
+        ClaudeRateCard.Costs costs = rateCard.compute(
+                "claude-opus-5-6",
+                null,
+                1_000_000L,
+                1_000_000L,
+                1_000_000L,
+                1_000_000L,
+                1_000_000L);
+
+        assertEquals(4.0, costs.input());
+        assertEquals(8.0, costs.cacheCreation());
+        assertEquals(0.2, costs.cacheRead());
+        assertEquals(20.0, costs.output());
+        assertEquals(32.2, costs.total());
+    }
+
+    @Test
+    void splitsCacheWritesBetweenFiveMinuteAndOneHourRates() {
+        ClaudeRateCard.Costs costs = rateCard.compute(
+                "claude-fable-5-2",
+                null,
+                0L,
+                1_000_000L,
+                400_000L,
+                0L,
+                0L);
+
+        // 600k five-minute writes at $10 plus 400k one-hour writes at $16.
+        assertEquals(12.4, costs.cacheCreation());
+        assertEquals(12.4, costs.total());
+    }
+
+    @Test
+    void pricesCacheWritesWithoutAReportedLifetimeAsFiveMinuteWrites() {
+        ClaudeRateCard.Costs withoutAttribute = rateCard.compute(
+                "claude-opus-5-6",
+                null,
+                0L,
+                1_000_000L,
+                null,
+                0L,
+                0L);
+        ClaudeRateCard.Costs withZero = rateCard.compute(
+                "claude-opus-5-6",
+                null,
+                0L,
+                1_000_000L,
+                0L,
+                0L,
+                0L);
+
+        assertEquals(5.0, withoutAttribute.cacheCreation());
+        assertEquals(5.0, withZero.cacheCreation());
+    }
+
+    @Test
+    void capsOneHourCacheWritesAtTheTotalCacheWrites() {
+        ClaudeRateCard.Costs costs = rateCard.compute(
+                "claude-opus-5-6",
+                null,
+                0L,
+                1_000_000L,
+                2_000_000L,
+                0L,
+                0L);
+
+        assertEquals(8.0, costs.cacheCreation());
+    }
+
+    @Test
+    void doublesOneHourCacheWritesInFastMode() {
+        ClaudeRateCard.Costs costs = rateCard.compute(
+                "claude-opus-5-5",
+                "fast",
+                0L,
+                1_000_000L,
+                1_000_000L,
+                0L,
+                0L);
+
+        assertEquals(16.0, costs.cacheCreation());
+    }
+
+    @Test
+    void pricesHaiku55OneHourCacheWritesByPromptLength() {
+        ClaudeRateCard.Costs shortPrompt = rateCard.compute(
+                "claude-haiku-5-5",
+                null,
+                0L,
+                100_000L,
+                100_000L,
+                0L,
+                0L);
+        ClaudeRateCard.Costs longPrompt = rateCard.compute(
+                "claude-haiku-5-5",
+                null,
+                0L,
+                200_000L,
+                200_000L,
+                0L,
+                0L);
+
+        assertEquals(0.02, shortPrompt.cacheCreation());
+        assertEquals(0.2, longPrompt.cacheCreation());
+    }
+
+    @Test
+    void oneHourCacheWriteRateIsTwiceTheInputRate() {
+        for (String model : List.of(
+                "claude-fable-5-2", "claude-fable-5-1", "claude-fable-5",
+                "claude-opus-5-6", "claude-opus-5", "claude-opus-4-8", "claude-opus-4-1",
+                "claude-sonnet-5-6", "claude-sonnet-5", "claude-sonnet-4-6",
+                "claude-haiku-5-5", "claude-haiku-4-5", "claude-haiku-3-5")) {
+            ClaudeRateCard.Rates rates = rateCard.rateFor(model);
+            assertEquals(rates.inputPerMt() * 2, rates.cacheWrite1hPerMt(), 1e-9, model);
+        }
+        assertEquals(1.0, rateCard.rateFor("claude-haiku-5-5", null, 100_001).cacheWrite1hPerMt());
     }
 
     @Test

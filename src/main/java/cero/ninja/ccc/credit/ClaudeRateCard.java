@@ -5,9 +5,11 @@ import jakarta.enterprise.context.ApplicationScoped;
 /**
  * Claude API USD rate card per 1M tokens.
  *
- * <p>Claude Code exposes {@code cache_creation_tokens} without a TTL split in
- * the local OTLP record. The dashboard treats those writes as 5-minute cache
- * writes, matching the observed Claude Code billing behavior.
+ * <p>Cache writes are priced by cache lifetime. Claude Code v2.1.300 and later
+ * reports the one-hour share of {@code cache_creation_tokens} as
+ * {@code cache_creation_1h_tokens}; those tokens bill at the one-hour rate and
+ * the rest at the five-minute rate. Records without that attribute, or with it
+ * at zero, are priced entirely as five-minute writes.
  *
  * <p>Fast mode ({@code speed = "fast"} on the Claude Code {@code api_request}
  * event) bills every token category at {@link #FAST_MODE_MULTIPLIER}x the
@@ -22,24 +24,25 @@ import jakarta.enterprise.context.ApplicationScoped;
 @ApplicationScoped
 public class ClaudeRateCard {
 
+    // {input, 5-minute cache write, 1-hour cache write, cache read, output}.
     // Fable 5.2 / 5.1 and Mythos 5.2 / 5.1 cache reads are 0.025x base input,
     // Opus 5.6 / 5.5 and Sonnet 5.6 / 5.5 0.05x (all others 0.1x).
-    private static final Rates FABLE_5_2 = new Rates(8.0, 10.0, 0.20, 40.0);
-    private static final Rates FABLE_5_1 = new Rates(10.0, 12.50, 0.25, 50.0);
-    private static final Rates FABLE_5 = new Rates(10.0, 12.50, 1.0, 50.0);
-    private static final Rates OPUS_5_6_AND_5_5 = new Rates(4.0, 5.0, 0.20, 20.0);
-    private static final Rates OPUS_5_AND_4_LATEST = new Rates(5.0, 6.25, 0.50, 25.0);
-    private static final Rates OPUS_4_LEGACY = new Rates(15.0, 18.75, 1.50, 75.0);
-    private static final Rates SONNET_5_6_AND_5_5 = new Rates(2.0, 2.50, 0.10, 10.0);
+    private static final Rates FABLE_5_2 = new Rates(8.0, 10.0, 16.0, 0.20, 40.0);
+    private static final Rates FABLE_5_1 = new Rates(10.0, 12.50, 20.0, 0.25, 50.0);
+    private static final Rates FABLE_5 = new Rates(10.0, 12.50, 20.0, 1.0, 50.0);
+    private static final Rates OPUS_5_6_AND_5_5 = new Rates(4.0, 5.0, 8.0, 0.20, 20.0);
+    private static final Rates OPUS_5_AND_4_LATEST = new Rates(5.0, 6.25, 10.0, 0.50, 25.0);
+    private static final Rates OPUS_4_LEGACY = new Rates(15.0, 18.75, 30.0, 1.50, 75.0);
+    private static final Rates SONNET_5_6_AND_5_5 = new Rates(2.0, 2.50, 4.0, 0.10, 10.0);
     // Launched as introductory pricing; made the standard price (the planned
     // 2026-09-01 increase to $3 / $15 was cancelled).
-    private static final Rates SONNET_5 = new Rates(2.0, 2.50, 0.20, 10.0);
-    private static final Rates SONNET_4 = new Rates(3.0, 3.75, 0.30, 15.0);
+    private static final Rates SONNET_5 = new Rates(2.0, 2.50, 4.0, 0.20, 10.0);
+    private static final Rates SONNET_4 = new Rates(3.0, 3.75, 6.0, 0.30, 15.0);
     static final long HAIKU_5_5_LONG_PROMPT_THRESHOLD = 100_000;
-    private static final Rates HAIKU_5_5 = new Rates(0.10, 0.125, 0.01, 0.50);
-    private static final Rates HAIKU_5_5_LONG_PROMPT = new Rates(0.50, 0.625, 0.05, 2.50);
-    private static final Rates HAIKU_4_5 = new Rates(1.0, 1.25, 0.10, 5.0);
-    private static final Rates HAIKU_3_5 = new Rates(0.80, 1.0, 0.08, 4.0);
+    private static final Rates HAIKU_5_5 = new Rates(0.10, 0.125, 0.20, 0.01, 0.50);
+    private static final Rates HAIKU_5_5_LONG_PROMPT = new Rates(0.50, 0.625, 1.0, 0.05, 2.50);
+    private static final Rates HAIKU_4_5 = new Rates(1.0, 1.25, 2.0, 0.10, 5.0);
+    private static final Rates HAIKU_3_5 = new Rates(0.80, 1.0, 1.60, 0.08, 4.0);
 
     static final double FAST_MODE_MULTIPLIER = 2.0;
 
@@ -50,10 +53,23 @@ public class ClaudeRateCard {
 
     public Costs compute(String model, String speed, Long inputTokens, Long cacheCreationTokens,
                          Long cacheReadTokens, Long outputTokens) {
+        return compute(model, speed, inputTokens, cacheCreationTokens, null, cacheReadTokens, outputTokens);
+    }
+
+    /**
+     * {@code cacheCreation1hTokens} is the part of {@code cacheCreationTokens}
+     * written with a one-hour lifetime. Whatever it does not cover is priced as
+     * a five-minute write.
+     */
+    public Costs compute(String model, String speed, Long inputTokens, Long cacheCreationTokens,
+                         Long cacheCreation1hTokens, Long cacheReadTokens, Long outputTokens) {
         long promptTokens = count(inputTokens) + count(cacheCreationTokens) + count(cacheReadTokens);
         Rates rates = rateFor(model, speed, promptTokens);
+        long cacheCreation1h = Math.max(0, Math.min(count(cacheCreation1hTokens), count(cacheCreationTokens)));
+        long cacheCreation5m = count(cacheCreationTokens) - cacheCreation1h;
         double input = usd(inputTokens, rates.inputPerMt());
-        double cacheCreation = usd(cacheCreationTokens, rates.cacheWrite5mPerMt());
+        double cacheCreation = round(usd(cacheCreation5m, rates.cacheWrite5mPerMt())
+                + usd(cacheCreation1h, rates.cacheWrite1hPerMt()));
         double cacheRead = usd(cacheReadTokens, rates.cacheReadPerMt());
         double output = usd(outputTokens, rates.outputPerMt());
         return new Costs(input, cacheCreation, cacheRead, output,
@@ -171,12 +187,13 @@ public class ClaudeRateCard {
         return Math.round(value * 1_000_000.0) / 1_000_000.0;
     }
 
-    public record Rates(double inputPerMt, double cacheWrite5mPerMt,
+    public record Rates(double inputPerMt, double cacheWrite5mPerMt, double cacheWrite1hPerMt,
                         double cacheReadPerMt, double outputPerMt) {
 
         Rates times(double multiplier) {
             return new Rates(inputPerMt * multiplier, cacheWrite5mPerMt * multiplier,
-                    cacheReadPerMt * multiplier, outputPerMt * multiplier);
+                    cacheWrite1hPerMt * multiplier, cacheReadPerMt * multiplier,
+                    outputPerMt * multiplier);
         }
     }
 

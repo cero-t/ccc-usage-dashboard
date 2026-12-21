@@ -82,9 +82,10 @@ Each row has `source_tool = 'codex'` or `source_tool = 'claude'`. Claude Code
 `request_id` is used for source-level dedupe when present. Codex rows compute
 `total_credits` and an estimated `cost_usd`; Claude rows compute `cost_usd`
 and per-type USD component columns from the Claude API pricing table while
-preserving the log-provided value in `reported_cost_usd`. Claude
-`cache_creation_tokens` are treated as 5-minute cache writes, and
-`total_credits` stays null.
+preserving the log-provided value in `reported_cost_usd`. Claude cache writes
+are priced by lifetime: `cache_creation_1h_tokens` at the 1-hour rate and the
+rest of `cache_creation_tokens` at the 5-minute rate. `total_credits` stays
+null.
 
 If a per-row annotate exception occurs, the pass stops before that row and leaves
 the cursor at the last successfully processed raw row. The failing row is retried

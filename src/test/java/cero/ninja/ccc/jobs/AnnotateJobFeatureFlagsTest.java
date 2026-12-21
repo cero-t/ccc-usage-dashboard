@@ -185,6 +185,55 @@ class AnnotateJobFeatureFlagsTest {
     }
 
     @Test
+    void pricesClaudeOneHourCacheWritesAtTheOneHourRate() {
+        insertRaw(70, """
+                {
+                  "observed_time_unix_nano": 1781208060000000000,
+                  "body": "api_request",
+                  "attributes": {
+                    "event.name": "api_request",
+                    "request_id": "claude-cache-1h",
+                    "session.id": "claude-session-cache",
+                    "model": "claude-opus-5-6",
+                    "cache_creation_tokens": 1000000,
+                    "cache_creation_5m_tokens": 250000,
+                    "cache_creation_1h_tokens": 750000,
+                    "query_source": "user"
+                  },
+                  "resource_attributes": {
+                    "service.name": "claude-code",
+                    "host.name": "test-host"
+                  }
+                }
+                """);
+        insertRaw(71, """
+                {
+                  "observed_time_unix_nano": 1781208060000000000,
+                  "body": "api_request",
+                  "attributes": {
+                    "event.name": "api_request",
+                    "request_id": "claude-cache-unreported",
+                    "session.id": "claude-session-cache",
+                    "model": "claude-opus-5-6",
+                    "cache_creation_tokens": 1000000,
+                    "query_source": "user"
+                  },
+                  "resource_attributes": {
+                    "service.name": "claude-code",
+                    "host.name": "test-host"
+                  }
+                }
+                """);
+
+        annotateJob.run();
+
+        // 250k five-minute writes at $5 plus 750k one-hour writes at $8.
+        assertEquals(7.25, cacheCreationCostUsdByRequest("claude-cache-1h"));
+        assertEquals(7.25, costUsdByRequest("claude-cache-1h"));
+        assertEquals(5.0, cacheCreationCostUsdByRequest("claude-cache-unreported"));
+    }
+
+    @Test
     void configEndpointReflectsFeatureFlags() {
         given()
                 .when().get("/api/config")
@@ -267,6 +316,16 @@ class AnnotateJobFeatureFlagsTest {
                 """)
                 .param("request_id", requestId)
                 .query((rs, row) -> rs.getString(1))
+                .single();
+    }
+
+    private double cacheCreationCostUsdByRequest(String requestId) {
+        return db.sql("""
+                SELECT cache_creation_cost_usd FROM annotated_events
+                WHERE request_id = :request_id
+                """)
+                .param("request_id", requestId)
+                .query((rs, row) -> rs.getDouble(1))
                 .single();
     }
 

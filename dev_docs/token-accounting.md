@@ -39,6 +39,7 @@ attributes.session.id
 attributes.model
 attributes.input_tokens
 attributes.cache_creation_tokens
+attributes.cache_creation_1h_tokens
 attributes.cache_read_tokens
 attributes.output_tokens
 attributes.cost_usd
@@ -58,37 +59,52 @@ calculates and stores Claude `cost_usd` plus per-type USD columns at annotation
 time. `total_credits` remains null for Claude rows because Codex credits are a
 separate unit.
 
-Claude Code cache writes are treated as 5-minute cache writes. Cost components
-are:
+Claude cache writes are priced by cache lifetime: 1.25x the base input rate for
+a five-minute write and 2x for a one-hour write. Claude Code v2.1.300 and later
+reports `cache_creation_5m_tokens` and `cache_creation_1h_tokens` on the
+`api_request` event. The one-hour tokens bill at the one-hour rate and the rest
+of `cache_creation_tokens` at the five-minute rate. Both attributes are `0` when
+the API response does not report a split, and older Claude Code versions omit
+them, so anything not reported as a one-hour write is priced as a five-minute
+write. Cost components are:
 
 ```text
-input_cost_usd          = input_tokens          * base_input_rate       / 1_000_000
-cache_creation_cost_usd = cache_creation_tokens * 5m_cache_write_rate   / 1_000_000
-cache_read_cost_usd     = cache_read_tokens     * cache_hit_rate        / 1_000_000
-output_cost_usd         = output_tokens         * output_rate           / 1_000_000
+cache_creation_1h       = min(cache_creation_1h_tokens, cache_creation_tokens)
+cache_creation_5m       = cache_creation_tokens - cache_creation_1h
+
+input_cost_usd          = input_tokens      * base_input_rate     / 1_000_000
+cache_creation_cost_usd = cache_creation_5m * 5m_cache_write_rate / 1_000_000
+                        + cache_creation_1h * 1h_cache_write_rate / 1_000_000
+cache_read_cost_usd     = cache_read_tokens * cache_hit_rate      / 1_000_000
+output_cost_usd         = output_tokens     * output_rate         / 1_000_000
 cost_usd                = sum(component costs)
 ```
+
+Claude Code requests the one-hour lifetime for the main conversation on a Claude
+subscription within plan usage, and wherever `promptCacheTtl` is set to `1h`;
+other requests default to five minutes. Rows annotated before the dashboard read
+`cache_creation_1h_tokens` keep their five-minute estimate.
 
 The live table is `credit/ClaudeRateCard.java`.
 
 As of 2026-12-21:
 
-| model | input | 5m cache write | cache read | output |
-|---|---:|---:|---:|---:|
-| claude-fable-5.2 / claude-mythos-5.2 | $8 | $10 | $0.20 | $40 |
-| claude-fable-5.1 / claude-mythos-5.1 | $10 | $12.50 | $0.25 | $50 |
-| claude-fable-5 / claude-mythos-5 | $10 | $12.50 | $1 | $50 |
-| claude-opus-5.6 / claude-opus-5.5 | $4 | $5 | $0.20 | $20 |
-| claude-opus-5 | $5 | $6.25 | $0.50 | $25 |
-| claude-opus-4.5 through 4.8 | $5 | $6.25 | $0.50 | $25 |
-| claude-opus-4 / 4.1 (legacy) | $15 | $18.75 | $1.50 | $75 |
-| claude-sonnet-5.6 / claude-sonnet-5.5 | $2 | $2.50 | $0.10 | $10 |
-| claude-sonnet-5 | $2 | $2.50 | $0.20 | $10 |
-| claude-sonnet-4 through 4.6 | $3 | $3.75 | $0.30 | $15 |
-| claude-haiku-5.5 (prompt up to 100,000 tokens) | $0.10 | $0.125 | $0.01 | $0.50 |
-| claude-haiku-5.5 (prompt over 100,000 tokens) | $0.50 | $0.625 | $0.05 | $2.50 |
-| claude-haiku-4.5 | $1 | $1.25 | $0.10 | $5 |
-| claude-haiku-3.5 (legacy) | $0.80 | $1 | $0.08 | $4 |
+| model | input | 5m cache write | 1h cache write | cache read | output |
+|---|---:|---:|---:|---:|---:|
+| claude-fable-5.2 / claude-mythos-5.2 | $8 | $10 | $16 | $0.20 | $40 |
+| claude-fable-5.1 / claude-mythos-5.1 | $10 | $12.50 | $20 | $0.25 | $50 |
+| claude-fable-5 / claude-mythos-5 | $10 | $12.50 | $20 | $1 | $50 |
+| claude-opus-5.6 / claude-opus-5.5 | $4 | $5 | $8 | $0.20 | $20 |
+| claude-opus-5 | $5 | $6.25 | $10 | $0.50 | $25 |
+| claude-opus-4.5 through 4.8 | $5 | $6.25 | $10 | $0.50 | $25 |
+| claude-opus-4 / 4.1 (legacy) | $15 | $18.75 | $30 | $1.50 | $75 |
+| claude-sonnet-5.6 / claude-sonnet-5.5 | $2 | $2.50 | $4 | $0.10 | $10 |
+| claude-sonnet-5 | $2 | $2.50 | $4 | $0.20 | $10 |
+| claude-sonnet-4 through 4.6 | $3 | $3.75 | $6 | $0.30 | $15 |
+| claude-haiku-5.5 (prompt up to 100,000 tokens) | $0.10 | $0.125 | $0.20 | $0.01 | $0.50 |
+| claude-haiku-5.5 (prompt over 100,000 tokens) | $0.50 | $0.625 | $1 | $0.05 | $2.50 |
+| claude-haiku-4.5 | $1 | $1.25 | $2 | $0.10 | $5 |
+| claude-haiku-3.5 (legacy) | $0.80 | $1 | $1.60 | $0.08 | $4 |
 
 Claude Fable 5.2, Claude Mythos 5.2, Claude Fable 5.1, and Claude Mythos 5.1
 price cache reads at 0.025x the base input rate, and Claude Opus 5.6, Claude
@@ -140,12 +156,12 @@ used fast mode, and omits it otherwise. `AnnotateJob` passes that value to
 token category. Prompt caching multipliers stack on top of fast mode pricing,
 so cache writes and cache reads double as well:
 
-| model | input | 5m cache write | cache read | output |
-|---|---:|---:|---:|---:|
-| claude-fable-5.2 / claude-mythos-5.2 (fast) | $16 | $20 | $0.40 | $80 |
-| claude-opus-5.6 / claude-opus-5.5 (fast) | $8 | $10 | $0.40 | $40 |
-| claude-opus-5 (fast) | $10 | $12.50 | $1 | $50 |
-| claude-opus-4.8 (fast, until 2026-11-30) | $10 | $12.50 | $1 | $50 |
+| model | input | 5m cache write | 1h cache write | cache read | output |
+|---|---:|---:|---:|---:|---:|
+| claude-fable-5.2 / claude-mythos-5.2 (fast) | $16 | $20 | $32 | $0.40 | $80 |
+| claude-opus-5.6 / claude-opus-5.5 (fast) | $8 | $10 | $16 | $0.40 | $40 |
+| claude-opus-5 (fast) | $10 | $12.50 | $20 | $1 | $50 |
+| claude-opus-4.8 (fast, until 2026-11-30) | $10 | $12.50 | $20 | $1 | $50 |
 
 Only Claude Fable 5.2, Claude Mythos 5.2, Claude Opus 5.6, Claude Opus 5.5, and
 Claude Opus 5 support fast mode. Claude Opus 5.6 has it on Claude Models on

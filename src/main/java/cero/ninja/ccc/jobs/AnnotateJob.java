@@ -299,6 +299,7 @@ public class AnnotateJob {
         }
         Long inputTokens = optLong(attrs, "input_tokens");
         Long cacheCreationTokens = optLong(attrs, "cache_creation_tokens");
+        Long cacheCreation1hTokens = optLong(attrs, "cache_creation_1h_tokens");
         Long cacheReadTokens = optLong(attrs, "cache_read_tokens");
         Long outputTokens = optLong(attrs, "output_tokens");
         Double reportedCostUsd = firstNonNull(optDouble(attrs, "cost_usd"),
@@ -321,7 +322,8 @@ public class AnnotateJob {
         String model = optString(attrs, "model");
         String speed = optString(attrs, "speed");
         ClaudeRateCard.Costs costs = hasBillableClaudeTokens(inputTokens, cacheCreationTokens, cacheReadTokens, outputTokens)
-                ? claudeRateCard.compute(model, speed, inputTokens, cacheCreationTokens, cacheReadTokens, outputTokens)
+                ? claudeRateCard.compute(model, speed, inputTokens, cacheCreationTokens, cacheCreation1hTokens,
+                        cacheReadTokens, outputTokens)
                 : null;
         Double costUsd = costs == null ? reportedCostUsd : Double.valueOf(costs.total());
         String querySource = optString(attrs, "query_source");
